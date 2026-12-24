@@ -82,24 +82,32 @@ def execute_module(req: RunRequest, x_user_role: str = Header(default="guest")):
 def chat_turn(
     req: ChatRequest,
     x_tenant_id: str = Header(default="default_tenant"),
-    x_user_role: str = Header(default="auditor")
+    x_user_id: str = Header(default="SYSTEM_AUDITOR"),
+    x_user_role: str = Header(default="auditor"),
+    x_purpose_of_use: str = Header(default="TREATMENT"),
+    x_break_glass_reason: str = Header(default="")
 ):
-    """Stateful multi-turn conversational endpoint backed by 4-Layer Memory & Dynamic RBAC."""
+    """Stateful multi-turn conversational endpoint backed by 4-Layer Memory & 4-Tier ABAC/RBAC."""
     if not rag_engine:
         raise HTTPException(status_code=503, detail="adaptive-hybrid-rag module not installed.")
 
-    if req.session_id not in ACTIVE_SESSIONS:
-        ACTIVE_SESSIONS[req.session_id] = rag_engine.create_session(req.session_id, user_role=x_user_role)
+    sess_key = f"{req.session_id}_{x_user_id}_{x_user_role}_{x_purpose_of_use}"
+    if sess_key not in ACTIVE_SESSIONS:
+        ACTIVE_SESSIONS[sess_key] = rag_engine.create_session(sess_key, user_role=x_user_role)
 
-    session = ACTIVE_SESSIONS[req.session_id]
+    session = ACTIVE_SESSIONS[sess_key]
     result = rag_engine.ask(
         session=session,
         master_id=req.entity_id,
         question=req.message,
         tenant_id=x_tenant_id,
-        domain_id=req.domain_id
+        domain_id=req.domain_id,
+        user_id=x_user_id,
+        purpose_of_use=x_purpose_of_use,
+        break_glass_reason=x_break_glass_reason
     )
-    return {"session_id": req.session_id, "role": x_user_role, **result}
+    return {"session_id": req.session_id, "user_id": x_user_id, "role": x_user_role, "purpose": x_purpose_of_use, **result}
+
 
 @app.post("/v1/chat/stream")
 def chat_stream(
