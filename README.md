@@ -74,8 +74,8 @@ uvicorn api_server:app --reload --port 8090
 ---
 
 ## 5. Complete 5-Repository Ecosystem
-1. **[`multimodal-doc-ingest`](https://github.com)** — Multimodal PDF/VLM ingestion, 300-DPI chart splicing, table stitching & Master Entity Resolution.
-2. **[`adaptive-hybrid-rag`](https://github.com)** — 20k-token Direct-vs-RAG router, row-atomic chunking, Hybrid RRF + Reranker, GraphRAG & 4-layer memory.
-3. **[`llm-guardrail-gateway`](https://github.com)** — Polyglot Rust (`Axum`) + Python 6-layer AI security proxy, dynamic ABAC/RBAC & role-scoped cache.
-4. **[`mcp-domain-agents`](https://github.com)** — Config-driven multi-agent Supervisor, JSON-RPC MCP plugin server & progressive skill playbooks.
-5. **`ai-platform-studio` (This Repo)** — Self-assembling Streamlit Control Plane & FastAPI conversational gateway.
+1. **[`multimodal-doc-ingest`](https://github.com/irenukadyan/multimodal-doc-ingest)** — Multimodal PDF/VLM ingestion, 300-DPI chart splicing, table stitching & Master Entity Resolution.
+2. **[`adaptive-hybrid-rag`](https://github.com/irenukadyan/adaptive-hybrid-rag)** — 20k-token Direct-vs-RAG router, row-atomic chunking, Hybrid RRF + Reranker, GraphRAG & 4-layer memory.
+3. **[`llm-guardrail-gateway`](https://github.com/irenukadyan/llm-guardrail-gateway)** — Polyglot Rust (`Axum`) + Python 6-layer AI security proxy, dynamic ABAC/RBAC & role-scoped cache.
+4. **[`mcp-domain-agents`](https://github.com/irenukadyan/mcp-domain-agents)** — Config-driven multi-agent Supervisor, JSON-RPC MCP plugin server & progressive skill playbooks.
+5. **`ai-platform-studio` (https://github.com/irenukadyan/ai-platform-studio)** — Self-assembling Streamlit Control Plane & FastAPI conversational gateway.
