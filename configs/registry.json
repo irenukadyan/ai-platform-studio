@@ -1,0 +1,41 @@
+{
+  "_doc": "Declarative registry of modular platform repositories. Any repo missing on disk is automatically hidden from the GUI and skipped in chained execution.",
+  "modules": [
+    {
+      "id": "ingest",
+      "title": "1. Multimodal Ingest & MPI",
+      "repo_path": "../multimodal-doc-ingest",
+      "config_file": "configs/default.json",
+      "runner_script": "quickstart.py",
+      "sqlite_dbs": ["output/ingest_catalog.db"],
+      "dlq_file": "output/dlq_errors.jsonl"
+    },
+    {
+      "id": "rag",
+      "title": "2. Adaptive Hybrid RAG & Memory",
+      "repo_path": "../adaptive-hybrid-rag",
+      "config_file": "configs/rag_config.json",
+      "runner_script": "quickstart.py",
+      "sqlite_dbs": ["output/rag_catalog.db", "output/memory.db"],
+      "dlq_file": null
+    },
+    {
+      "id": "gateway",
+      "title": "3. Guardrail Gateway & RBAC",
+      "repo_path": "../llm-guardrail-gateway",
+      "config_file": "policies/healthcare_hipaa.json",
+      "runner_script": "quickstart.py",
+      "sqlite_dbs": ["output/gateway_cache.db"],
+      "dlq_file": null
+    },
+    {
+      "id": "agents",
+      "title": "4. MCP & Domain Agents",
+      "repo_path": "../mcp-domain-agents",
+      "config_file": "configs/agents.json",
+      "runner_script": "quickstart.py",
+      "sqlite_dbs": [],
+      "dlq_file": null
+    }
+  ]
+}

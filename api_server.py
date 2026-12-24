@@ -1,0 +1,110 @@
+"""
+Script: api_server.py
+Purpose:
+    Production FastAPI server providing:
+      1. Health & dynamic module discovery (`/health`, `/v1/modules`, `/v1/modules/run`)
+      2. Stateful multi-turn Conversational Agent API (`/v1/chat` and `/v1/chat/stream`)
+         enforcing `x-tenant-id` and `x-user-role` RBAC headers.
+"""
+
+import json
+from pathlib import Path
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+import src
+from src.discovery import PlatformModuleDiscovery
+
+# Dynamically extend `src.__path__` so Repo 2 (`adaptive-hybrid-rag/src`) imports cleanly
+REPO2_PATH = Path("../adaptive-hybrid-rag").resolve()
+AdaptiveHybridRAGEngine = None
+if REPO2_PATH.exists():
+    src.__path__.append(str(REPO2_PATH / "src"))
+    from src.rag_engine import AdaptiveHybridRAGEngine
+
+app = FastAPI(title="Enterprise AI Platform & Conversational Agent API", version="1.0.0")
+discovery = PlatformModuleDiscovery("configs/registry.json")
+
+rag_engine = AdaptiveHybridRAGEngine(
+    config_path=str(REPO2_PATH / "configs/rag_config.json"),
+    output_dir=str(REPO2_PATH / "output")
+) if AdaptiveHybridRAGEngine else None
+
+
+
+
+ACTIVE_SESSIONS = {}
+
+class RunRequest(BaseModel):
+    module_id: str
+
+class ChatRequest(BaseModel):
+    session_id: str
+    entity_id: str
+    message: str
+    domain_id: str = "healthcare"
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy",
+        "active_modules": [m["id"] for m in discovery.get_active_modules()],
+        "conversational_rag_ready": rag_engine is not None
+    }
+
+@app.get("/v1/modules")
+def list_discovered_modules():
+    """Returns all auto-discovered platform repositories currently present on disk."""
+    return {"modules": discovery.get_active_modules()}
+
+@app.post("/v1/modules/run")
+def execute_module(req: RunRequest, x_user_role: str = Header(default="guest")):
+    """Triggers a module's pipeline workflow with RBAC enforcement."""
+    if x_user_role not in {"admin", "auditor", "physician"}:
+        raise HTTPException(status_code=403, detail=f"Role '{x_user_role}' not authorized to trigger pipeline runs.")
+
+    active = {m["id"]: m for m in discovery.get_active_modules()}
+    if req.module_id not in active:
+        raise HTTPException(status_code=404, detail=f"Module '{req.module_id}' not installed.")
+
+    return discovery.run_module(active[req.module_id])
+
+@app.post("/v1/chat")
+def chat_turn(
+    req: ChatRequest,
+    x_tenant_id: str = Header(default="default_tenant"),
+    x_user_role: str = Header(default="auditor")
+):
+    """Stateful multi-turn conversational endpoint backed by 4-Layer Memory & Dynamic RBAC."""
+    if not rag_engine:
+        raise HTTPException(status_code=503, detail="adaptive-hybrid-rag module not installed.")
+
+    if req.session_id not in ACTIVE_SESSIONS:
+        ACTIVE_SESSIONS[req.session_id] = rag_engine.create_session(req.session_id, user_role=x_user_role)
+
+    session = ACTIVE_SESSIONS[req.session_id]
+    result = rag_engine.ask(
+        session=session,
+        master_id=req.entity_id,
+        question=req.message,
+        tenant_id=x_tenant_id,
+        domain_id=req.domain_id
+    )
+    return {"session_id": req.session_id, "role": x_user_role, **result}
+
+@app.post("/v1/chat/stream")
+def chat_stream(
+    req: ChatRequest,
+    x_tenant_id: str = Header(default="default_tenant"),
+    x_user_role: str = Header(default="auditor")
+):
+    """Server-Sent Events (SSE) streaming endpoint for real-time token delivery to frontends."""
+    res = chat_turn(req, x_tenant_id=x_tenant_id, x_user_role=x_user_role)
+
+    def event_generator():
+        yield f"data: {json.dumps({'route': res['route'], 'rewritten_query': res['rewritten_query']})}\n\n"
+        for word in res["answer"].split(" "):
+            yield f"data: {json.dumps({'token': word + ' '})}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
