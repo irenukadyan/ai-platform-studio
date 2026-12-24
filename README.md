@@ -1,22 +1,81 @@
 # ai-platform-studio
 
-A self-assembling **Control Plane GUI (Streamlit) & Production API Gateway (FastAPI)** for the 4-repository Enterprise Document Intelligence & Agentic AI Platform.
+A self-assembling **Control Plane UI (Streamlit) & Production Conversational API (FastAPI)** for the 4-repository Enterprise Document Intelligence & Agentic AI Platform.
 
-## How Auto-Integration & Auto-Removal Work
-* **Zero-Wiring Discovery (`src/discovery.py`):** Scans sibling directories defined in `configs/registry.json` at startup and mounts UI tabs, JSON config editors, execution runners, and read-only SQLite state inspectors **only** for repositories present on disk.
-* **Automatic Removal:** Deleting or unregistering any repository folder automatically hides its UI tab and skips it in the chained execution flow with zero frontend edits.
-* **Streamlit vs. FastAPI Architecture:**
-  * **`studio_app.py` (Streamlit):** Internal Admin Control Plane for editing JSON configs, streaming logs, and inspecting SQLite databases (`master_entities`, `role_scoped_cache`, `session_summaries`).
-  * **`api_server.py` (FastAPI):** High-concurrency async REST API with Pydantic validation and `x-user-role` RBAC enforcement for production integrations.
+Instead of hardcoding a monolithic frontend that breaks every time a microservice is added or removed, `ai-platform-studio` dynamically inspects which platform repositories are present on disk and **automatically mounts or unmounts** their configuration editors, execution runners, SQLite state inspectors, and conversational endpoints.
 
-## Quickstart
+---
+
+## 1. What Problem Does This Solve?
+
+In modular AI platforms, teams rarely deploy every component in every environment—one client might run the full 4-repo stack, while another brings their own Markdown files and skips Repo 1 (`multimodal-doc-ingest`). Hardcoded admin portals require frontend code rewrites whenever modules change.
+
+**`ai-platform-studio` solves this with three capabilities:**
+1. **Zero-Wiring Auto-Discovery (`configs/registry.json` + `src/discovery.py`):** Scans sibling folders at startup and dynamically renders UI tabs and pipeline steps *only* for installed repositories. Removing a repository folder automatically hides its tab and bypasses it in end-to-end chained execution.
+2. **Live Config Validation & Observability (`studio_app.py`):** Lets engineers edit JSON configs (`default.json`, `rag_config.json`, `healthcare_hipaa.json`, `agents.json`) with instant syntax validation, trigger single-module or chained runs with enforced UTF-8 log streaming, and inspect live SQLite state tables (`master_entities`, `role_scoped_cache`, `session_summaries`).
+3. **Production FastAPI & SSE Streaming Gateway (`api_server.py`):** Exposes high-concurrency REST and Server-Sent Events (SSE) endpoints (`/v1/chat`, `/v1/chat/stream`, `/v1/modules/run`) with Pydantic validation and `x-user-role` / `x-tenant-id` RBAC enforcement.
+
+---
+
+## 2. Architecture: Why Both Streamlit and FastAPI?
+
+```text
+                    [ai-platform-studio (Repo 5)]
+                       │                    │
+       ┌───────────────┴──────┐      ┌──────┴────────────────┐
+       ▼                      ▼      ▼                       ▼
+[studio_app.py]         [api_server.py]              [src/discovery.py]
+ (Streamlit UI)         (FastAPI Async)               (Auto-Discovery)
+       │                      │                              │
+       │  • Internal Admin    │  • End-User Chat (/v1/chat)  │  • Scans sibling repos
+       │  • JSON Config Edit  │  • SSE Token Streaming       │  • Mounts/Unmounts UI
+       │  • SQLite Inspector  │  • RBAC Header Enforcement   │  • Chains UTF-8 runs
+       └──────────────────────┴──────────────────────────────┘
+                                     │
+         ┌───────────────────────────┼───────────────────────────┐
+         ▼                           ▼                           ▼
+[1. multimodal-doc-ingest]  [2. adaptive-hybrid-rag]  [3. llm-guardrail-gateway]  [4. mcp-domain-agents]
+```
+
+| Layer | Technology | Role in Production |
+| :--- | :--- | :--- |
+| **Internal Control Plane** | **Streamlit** (`studio_app.py`) | Zero-JavaScript operator console for editing JSON configs, monitoring live execution logs, and inspecting SQLite/Postgres state tables. |
+| **External Conversational & Batch API** | **FastAPI** (`api_server.py`) | High-concurrency ASGI backend serving real-time SSE token streams and stateful multi-turn RAG sessions to React/Next.js or mobile clients. |
+
+---
+
+## 3. Repository Structure
+
+* `configs/registry.json` — Declarative manifest mapping each modular repository (`ingest`, `rag`, `gateway`, `agents`) to its config file, runner script, and state databases.
+* `src/discovery.py` — Auto-discovers installed sibling repositories and executes module workflows with enforced `PYTHONIOENCODING=utf-8` log capture.
+* `src/db_inspector.py` — Read-only SQLite inspector rendering live rows from `master_entities`, `ingested_docs`, `role_scoped_cache`, and `memory.db`.
+* `studio_app.py` — Self-assembling Streamlit Control Plane UI.
+* `api_server.py` — Production FastAPI server exposing `/health`, `/v1/modules`, `/v1/modules/run`, `/v1/chat`, and `/v1/chat/stream`.
+* `tests/test_studio.py` — Automated unit tests verifying dynamic module mounting and automatic UI unmounting when a repo is absent.
+
+---
+
+## 4. Quickstart & Verification
+
 ```bash
+# 1. Install lightweight dependencies
 pip install -r requirements.txt
+
+# 2. Run automated auto-discovery unit tests
 python -m tests.test_studio
 
-# Launch the Self-Assembling Control Plane UI
-streamlit run studio_app.py
+# 3. Launch the Self-Assembling Control Plane UI (opens http://localhost:8505)
+streamlit run studio_app.py --server.port 8505
 
-# Or launch the Production FastAPI Server
-uvicorn api_server:app --host 0.0.0.0 --port 8000
+# 4. Or launch the Production FastAPI Server (Swagger UI at http://127.0.0)
+uvicorn api_server:app --reload --port 8090
 ```
+
+---
+
+## 5. Complete 5-Repository Ecosystem
+1. **[`multimodal-doc-ingest`](https://github.com)** — Multimodal PDF/VLM ingestion, 300-DPI chart splicing, table stitching & Master Entity Resolution.
+2. **[`adaptive-hybrid-rag`](https://github.com)** — 20k-token Direct-vs-RAG router, row-atomic chunking, Hybrid RRF + Reranker, GraphRAG & 4-layer memory.
+3. **[`llm-guardrail-gateway`](https://github.com)** — Polyglot Rust (`Axum`) + Python 6-layer AI security proxy, dynamic ABAC/RBAC & role-scoped cache.
+4. **[`mcp-domain-agents`](https://github.com)** — Config-driven multi-agent Supervisor, JSON-RPC MCP plugin server & progressive skill playbooks.
+5. **`ai-platform-studio` (This Repo)** — Self-assembling Streamlit Control Plane & FastAPI conversational gateway.
