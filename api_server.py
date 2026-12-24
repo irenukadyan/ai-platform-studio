@@ -15,6 +15,9 @@ from pydantic import BaseModel
 import src
 from src.discovery import PlatformModuleDiscovery
 
+from dotenv import load_dotenv
+load_dotenv()
+
 # Dynamically extend `src.__path__` so Repo 2 (`adaptive-hybrid-rag/src`) imports cleanly
 REPO2_PATH = Path("../adaptive-hybrid-rag").resolve()
 AdaptiveHybridRAGEngine = None
@@ -25,11 +28,17 @@ if REPO2_PATH.exists():
 app = FastAPI(title="Enterprise AI Platform & Conversational Agent API", version="1.0.0")
 discovery = PlatformModuleDiscovery("configs/registry.json")
 
-rag_engine = AdaptiveHybridRAGEngine(
-    config_path=str(REPO2_PATH / "configs/rag_config.json"),
-    output_dir=str(REPO2_PATH / "output")
-) if AdaptiveHybridRAGEngine else None
-
+rag_engine = None
+if AdaptiveHybridRAGEngine:
+    rag_engine = AdaptiveHybridRAGEngine(
+        config_path=str(REPO2_PATH / "configs/rag_config.json"),
+        output_dir=str(REPO2_PATH / "output")
+    )
+    ext_db = Path("../multimodal-doc-ingest/output/ingest_catalog.db").resolve()
+    if ext_db.exists():
+        rag_engine.sync_from_ingest_catalog(ext_db)
+    elif (REPO2_PATH / "samples").exists():
+        rag_engine.sync_from_samples_dir(REPO2_PATH / "samples")
 
 
 

@@ -80,3 +80,69 @@ for tab, mod in zip(tabs, active_modules):
                         for tbl_name, rows in tables.items():
                             st.markdown(f"**Table: `{tbl_name}`** ({len(rows)} rows shown)")
                             st.dataframe(rows, width="stretch")
+
+# --- Interactive Conversational RAG & Memory Sandbox ---
+st.divider()
+st.header("Interactive Conversational Agent & Memory Sandbox")
+
+repo2_dir = Path("../adaptive-hybrid-rag").resolve()
+if not repo2_dir.exists():
+    st.info("Install `adaptive-hybrid-rag` alongside this repo to enable the live conversational chat tab.")
+else:
+    import src
+    if str(repo2_dir / "src") not in src.__path__:
+        src.__path__.append(str(repo2_dir / "src"))
+    from src.rag_engine import AdaptiveHybridRAGEngine
+
+    @st.cache_resource
+    def get_rag_engine():
+        eng = AdaptiveHybridRAGEngine(
+            config_path=str(repo2_dir / "configs/rag_config.json"),
+            output_dir=str(repo2_dir / "output")
+        )
+        ext_db = repo2_dir / "../multimodal-doc-ingest/output/ingest_catalog.db"
+        if ext_db.exists():
+            eng.sync_from_ingest_catalog(ext_db)
+        else:
+            eng.sync_from_samples_dir(repo2_dir / "samples")
+        return eng
+
+    rag = get_rag_engine()
+
+    c1, c2, c3 = st.columns([1, 1, 1])
+    role = c1.selectbox("Active User Role (Dynamic RBAC)", ["auditor", "physician", "receptionist"], key="chat_role")
+    entity_id = c2.text_input("Target Master Entity ID", value="ME-001", key="chat_entity")
+    session_id = c3.text_input("Session ID", value="STUDIO_CHAT_01", key="chat_sess")
+
+    sess_key = f"{session_id}_{role}"
+    if sess_key not in st.session_state:
+        st.session_state[sess_key] = rag.create_session(sess_key, user_role=role)
+        st.session_state[f"msgs_{sess_key}"] = []
+
+    session_obj = st.session_state[sess_key]
+
+    for m in st.session_state[f"msgs_{sess_key}"]:
+        with st.chat_message(m["role"]):
+            st.markdown(m["content"])
+            if "meta" in m:
+                st.caption(m["meta"])
+
+    if prompt := st.chat_input("Ask a multi-turn question (e.g., 'What was the CPT code for that test?')..."):
+        st.session_state[f"msgs_{sess_key}"].append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Routing & retrieving..."):
+                res = rag.ask(session_obj, master_id=entity_id, question=prompt)
+                meta_str = f"Route: `{res['route']}` | Rewritten Query: `{res['rewritten_query']}`"
+                st.markdown(res["answer"])
+                st.caption(meta_str)
+                st.session_state[f"msgs_{sess_key}"].append({"role": "assistant", "content": res["answer"], "meta": meta_str})
+
+    with st.expander("Inspect Live 4-Layer Conversational Memory State"):
+        st.json({
+            "pinned_entity_state": session_obj.entity_state,
+            "rolling_summary": session_obj.rolling_summary,
+            "short_term_buffer_turns": len(session_obj.recent_messages) // 2
+        })
