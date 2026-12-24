@@ -79,3 +79,9 @@ uvicorn api_server:app --reload --port 8090
 3. **[`llm-guardrail-gateway`](https://github.com/irenukadyan/llm-guardrail-gateway)** — Polyglot Rust (`Axum`) + Python 6-layer AI security proxy, dynamic ABAC/RBAC & role-scoped cache.
 4. **[`mcp-domain-agents`](https://github.com/irenukadyan/mcp-domain-agents)** — Config-driven multi-agent Supervisor, JSON-RPC MCP plugin server & progressive skill playbooks.
 5. **[`ai-platform-studio`](https://github.com/irenukadyan/ai-platform-studio)** — Self-assembling Streamlit Control Plane & FastAPI conversational gateway.
+
+
+## 6. Enterprise Production Hardening Checklist
+* **SSO & Role Authentication:** Place `studio_app.py` behind **OAuth2 Proxy / Nginx SSO** and verify signed **JWT Bearer tokens** in `api_server.py` instead of trusting raw `x-user-role` headers.
+* **GitOps Config Auditing:** Persist config edits made in the Control Plane to a versioned database or Git PR workflow with user audit trails (`who changed what and when`) and one-click rollback.
+* **HITL Approval Queue Tab:** Add a dedicated tab in `studio_app.py` to review and approve/reject `PENDING_HITL` records from `ingest_catalog.db` and `dlq_errors.jsonl`.
